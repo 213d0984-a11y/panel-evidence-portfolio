@@ -44,6 +44,7 @@ def catalogue_identities(table,series,page):
         current_col=column(r'(?:rated)?outputcurrent(?:\(a\))?')
         if None in (model_col,voltage_col,current_col): continue
         for ri,row in enumerate(rows[hi+1:],hi+1):
+            if any(clean(v or '') in ('partnumber','modelnumber','型式','形名') for v in row): break
             if len(row)!=len(header): continue
             vb,cb=boxes[ri][voltage_col],boxes[ri][current_col]
             if not vb or not cb or abs(vb[1]-cb[1])>.5 or abs(vb[3]-cb[3])>.5: continue
@@ -59,10 +60,69 @@ def catalogue_identities(table,series,page):
                 model=_row_text(table.get('words',[]),model_box)
             if not model or not re.fullmatch(r'[A-Za-z0-9]+(?:[-.][A-Za-z0-9]+)*',model.strip()): continue
             if not (re.search(r'[A-Za-z]',model) and re.search(r'\d',model)): continue
+            if abs(model_box[1]-vb[1])>.5 or abs(model_box[3]-vb[3])>.5: continue
             result.append(dict(model=model.strip(),series=series,page=page,voltage=voltage,current=current,
+                               header_row=hi, row=ri,
                                source_cells=[list(model_box),list(vb),list(cb)],
                                anchor_text=[header[voltage_col],row[voltage_col],header[current_col],row[current_col]]))
     return result
+
+
+def catalogue_row_facts(table, page, *, include_rated_input=False):
+    """Read a literal model row; a merged value must physically cover that row."""
+    columns = {
+        'output_voltage': (r'outputvoltage(?:\(v(?:dc|ac)?\))?', r'\d+(?:\.\d+)?\s*m?V(?:DC|AC)?'),
+        'output_current': (r'(?:rated)?outputcurrent(?:\(a\))?', r'\d+(?:\.\d+)?\s*m?A'),
+        'boost': (r'boostcurrent', r'\d+(?:\.\d+)?\s*m?A'),
+        'power': (r'outputcapacity|powerratings?', r'\d+(?:\.\d+)?\s*k?W'),
+    }
+    rows, boxes = table['rows'], table['boxes']
+    if include_rated_input:
+        columns['rated_input_voltage'] = (
+            r'(?:rated)?inputvoltage', r'(?s)(?=.*\d)(?=.*V).*'
+        )
+    identities = catalogue_identities(table, '', page)
+    counts = defaultdict(int)
+    for identity in identities:
+        counts[identifier_key(identity['model'])] += 1
+    facts = []
+    for identity in identities:
+        model = identity['model']
+        if counts[identifier_key(model)] != 1: continue
+        hi, ri = identity['header_row'], identity['row']
+        model_box = identity['source_cells'][0]
+        for prop, (heading, quantity_pattern) in columns.items():
+            cols = [c for c,v in enumerate(rows[hi]) if v and re.fullmatch(heading,clean(v))]
+            if len(cols) != 1: continue
+            c = cols[0]
+            hb = boxes[hi][c]
+            if not hb: continue
+            cells = [(rows[r][c], boxes[r][c]) for r in range(hi+1,ri+1) if boxes[r][c]]
+            owners = [(v,b) for v,b in cells if v and abs(b[0]-hb[0])<=.5 and abs(b[2]-hb[2])<=.5
+                      and b[1]<=model_box[1]+.5 and b[3]>=model_box[3]-.5]
+            if not owners and not boxes[ri][c]:
+                # Some PDFs draw a merged cell with thin filled rectangles
+                # which the grid parser misses. Both ruling lines must span
+                # the entire header column, enclosing the whole model row.
+                rules = sorted({a[1] for a,b in table.get('horizontal_rules', [])
+                                if min(a[0],b[0])<=hb[0]+.5 and max(a[0],b[0])>=hb[2]-.5
+                                and hb[3]-.5<=a[1]<=table['bbox'][3]+.5})
+                bands = [(top,bottom) for top,bottom in zip(rules,rules[1:])
+                         if top<=model_box[1]+.5 and bottom>=model_box[3]-.5]
+                if len(bands)==1:
+                    top,bottom = bands[0]
+                    vb = (hb[0],top,hb[2],bottom)
+                    owners = [(_row_text(table.get('words',[]),vb),vb)]
+            if len(owners) != 1: continue
+            value, vb = owners[0]
+            if not re.fullmatch(quantity_pattern,value.strip(),re.I): continue
+            facts.append(dict(model=model,property=prop,value=value.strip(),conditions=[],
+                              original_label=rows[hi][c],original_value=value,row=ri,column=c,
+                              source_cells=[model_box,list(hb),list(vb)],
+                              binding=dict(page=page,model=model,source_cells=identity['source_cells'],
+                                           anchor_text=identity['anchor_text'],matrix_cells=[list(hb),list(vb)]),
+                              provenance='literal catalogue model and physically aligned value cell'))
+    return facts
 
 
 def matrix_columns(table,series,page):
@@ -174,20 +234,26 @@ def explicit_model_facts(table,page):
     return result
 
 
-def read_explicit_page(pdf_path,page_number):
+def read_explicit_page(pdf_path,page_number, *, include_rated_input=False):
     import pymupdf
     from .table_context import contextualize,with_conditions
     with pymupdf.open(pdf_path) as pdf:
         page=pdf[page_number-1]
         result=[]
         words=page.get_text('words')
-        rules=[(tuple(item[1]),tuple(item[2])) for drawing in page.get_drawings() for item in drawing['items']
+        drawings = page.get_drawings()
+        rules=[(tuple(item[1]),tuple(item[2])) for drawing in drawings for item in drawing['items']
                if item[0]=='l' and abs(item[1].y-item[2].y)<.5]
+        strokes = [item[1] for drawing in drawings if drawing.get('fill') is not None
+                   for item in drawing['items'] if item[0]=='re' and 0<item[1].height<=1 and item[1].width>2]
+        catalogue_rules = rules + [((r.x0,(r.y0+r.y1)/2),(r.x1,(r.y0+r.y1)/2)) for r in strokes]
         for t in page.find_tables().tables:
             table=contextualize(dict(rows=t.extract(),boxes=[r.cells for r in t.rows],words=words,
                                      bbox=t.bbox,horizontal_rules=rules))
             result.extend(explicit_model_facts(table,page_number))
             result.extend(projected_model_facts(table,page_number))
+            result.extend(catalogue_row_facts({**table,'horizontal_rules':catalogue_rules},page_number,
+                                              include_rated_input=include_rated_input))
         result=with_conditions(result,words,page_number)
         unique={}
         for f in result:

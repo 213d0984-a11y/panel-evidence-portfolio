@@ -86,6 +86,9 @@ def main():
     os.environ['RAG_DATA_DIR']=str(args.storage.resolve())
     os.environ['RAG_LLM_PROVIDER']='extractive'
     from panel_rag.bootstrap import build_service
+    import panel_rag
+    source_dir = Path(panel_rag.__file__).resolve().parent
+    code_hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in source_dir.glob('*.py')}
     service,settings=build_service(Path.cwd())
     try:
         if args.reuse_index:
@@ -106,7 +109,7 @@ def main():
                 'index_mode':'verified existing source hashes' if args.reuse_index else 'fresh index',
                 'settings':{k:str(v) if isinstance(v,Path) else v for k,v in asdict(settings).items()},
                 'metric_note':'Strict pass measures answerability/source/page agreement. Bound-value presentation measures typed model/property coverage, not correctness of all values/conditions. Whole-page excerpts do not count as direct value answers.',
-                'code_sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in Path('src/panel_rag').glob('*.py')}}
+                'code_sha256':code_hashes}
         args.output.parent.mkdir(parents=True,exist_ok=True)
         args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
         print(json.dumps(report['summary'],indent=2))

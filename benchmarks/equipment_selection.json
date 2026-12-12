@@ -1,0 +1,404 @@
+{
+  "description": "登録PDFに対する独立選定評価。全適合型式集合、指定した理由・ページ・構成式を照合する。",
+  "sources": [
+    {
+      "id": "om",
+      "file": "omron_power_supply_s8vk_g.pdf",
+      "sha256": "db21a611c30e79f7aa4c059518bdf38e0a21af1402ec56590b87d0589c48307d",
+      "pages": 28,
+      "category": "電源",
+      "source_url": "https://files.omron.eu/downloads/latest/datasheet/en/t056_s8vk-g_switch_mode_power_supply_datasheet_en.pdf?v=6"
+    },
+    {
+      "id": "id",
+      "file": "idec_power_supply_ps5r_v.pdf",
+      "sha256": "dd1221751965b13f7292daee19cef8587bc4d56793963d6aaaee80ec0a68faa6",
+      "pages": 8,
+      "category": "電源",
+      "source_url": "https://www.idec.com/en-us/industrial-components/power-supplies/metalframe-ps/ps5r-v-compact-series/ps5r-vb12"
+    },
+    {
+      "id": "mw",
+      "file": "hdr60-independent.pdf",
+      "sha256": "4af7626ce92441bb4806c4d3c47eef0345d1cc45091523ecca1cb70fae6ad80d",
+      "pages": 4,
+      "category": "電源",
+      "source_url": "https://www.meanwell.com/Upload/PDF/HDR-60/HDR-60-SPEC.PDF"
+    },
+    {
+      "id": "se",
+      "file": "schneider_pushbutton.pdf",
+      "sha256": "7d4ec35c890a0b46f9b9a16d6d95812123a351e3ab75ad5e880f0ae703c8a39b",
+      "pages": 5,
+      "category": "押しボタン・表示灯",
+      "source_url": "https://iportal.se.com/Contents/docs/SQD-XB5AW33B5_DATA%20SHEET.PDF"
+    },
+    {
+      "id": "bom",
+      "file": "schneider_assembly.pdf",
+      "sha256": "a0709dc888b148e40ec9d9d2f719769130fb29e47220b60bd2f296aca3375956",
+      "pages": 217,
+      "category": "押しボタン・表示灯",
+      "source_url": "https://iportal.se.com/Contents/docs/HARMONY%20XB4_XB5_XB7%2022%20MM%20PUSH%20BUTTONS_CATALOG.PDF"
+    },
+    {
+      "id": "ad",
+      "file": "ad_pushbutton.pdf",
+      "sha256": "aaa946fc1bec9f4e65baae730460e197f1fdf00667cdc048f1c4300dfe6a7611",
+      "pages": 1,
+      "category": "押しボタン・表示灯",
+      "source_url": "https://cdn.automationdirect.com/static/specs/cutsheet/GCX1202-120L_cutsheet.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "SEL-01",
+      "documents": [
+        "om",
+        "id"
+      ],
+      "query": "DC24出力、AC100入力のDC電源",
+      "matches": [
+        "S8VK-G01524",
+        "S8VK-G03024",
+        "S8VK-G06024",
+        "S8VK-G12024",
+        "S8VK-G24024",
+        "S8VK-G48024",
+        "PS5R-VA24",
+        "PS5R-VB24",
+        "PS5R-VC24",
+        "PS5R-VD24",
+        "PS5R-VE24",
+        "PS5R-VF24",
+        "PS5R-VG24"
+      ],
+      "inspect": [
+        {
+          "doc": "om",
+          "model": "S8VK-G06024",
+          "status": "条件一致",
+          "pages": {
+            "output_voltage": 2,
+            "input_voltage": 4
+          },
+          "order_page": 2
+        },
+        {
+          "doc": "id",
+          "model": "PS5R-VB24",
+          "status": "条件一致",
+          "pages": {
+            "input_voltage": 2,
+            "output_voltage": 2
+          },
+          "order_page": 1
+        }
+      ]
+    },
+    {
+      "id": "SEL-02",
+      "documents": [
+        "om",
+        "id"
+      ],
+      "query": "DC24出力、AC100入力のDC電源、2 A以上",
+      "matches": [
+        "S8VK-G06024",
+        "S8VK-G12024",
+        "S8VK-G24024",
+        "S8VK-G48024",
+        "PS5R-VD24",
+        "PS5R-VE24",
+        "PS5R-VF24",
+        "PS5R-VG24"
+      ],
+      "inspect": []
+    },
+    {
+      "id": "SEL-03",
+      "documents": [
+        "mw"
+      ],
+      "query": "入力AC100V、出力DC24Vの電源、2.5 A以上",
+      "matches": [
+        "HDR-60-24"
+      ],
+      "inspect": [
+        {
+          "doc": "mw",
+          "model": "HDR-60-24",
+          "status": "条件一致",
+          "pages": {
+            "input_voltage": 2,
+            "output_current": 2,
+            "output_voltage": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "SEL-04",
+      "documents": [
+        "mw"
+      ],
+      "query": "入力AC100V、出力DC24Vの電源、3 A以上",
+      "matches": [],
+      "inspect": [
+        {
+          "doc": "mw",
+          "model": "HDR-60-24",
+          "status": "対象外",
+          "reasons": {
+            "output_current": "不一致"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SEL-05",
+      "documents": [
+        "om"
+      ],
+      "query": "DC24出力、AC100入力のDC電源、屋外防水",
+      "matches": [],
+      "inspect": []
+    },
+    {
+      "id": "SEL-06",
+      "documents": [
+        "mw"
+      ],
+      "query": "DC100入力、AC24出力の電源",
+      "matches": [],
+      "inspect": []
+    },
+    {
+      "id": "SEL-07",
+      "documents": [
+        "se",
+        "ad"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押し釦。照光はDC24V",
+      "matches": [
+        "XB5AW33B5"
+      ],
+      "inspect": [
+        {
+          "doc": "se",
+          "model": "XB5AW33B5",
+          "status": "条件一致",
+          "order_page": 1,
+          "pages": {
+            "contacts": 1,
+            "lamp_voltage": 1
+          }
+        },
+        {
+          "doc": "ad",
+          "model": "GCX1202-120L",
+          "status": "対象外"
+        }
+      ]
+    },
+    {
+      "id": "SEL-08",
+      "documents": [
+        "se",
+        "ad"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押釦。照光はDC24V",
+      "matches": [
+        "XB5AW33B5"
+      ],
+      "inspect": [
+        {
+          "doc": "se",
+          "model": "XB5AW33B5",
+          "status": "条件一致",
+          "order_page": 1,
+          "pages": {
+            "contacts": 1,
+            "lamp_voltage": 1
+          }
+        },
+        {
+          "doc": "ad",
+          "model": "GCX1202-120L",
+          "status": "対象外"
+        }
+      ]
+    },
+    {
+      "id": "SEL-09",
+      "documents": [
+        "se",
+        "ad"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押ボタン。照光はDC24V",
+      "matches": [
+        "XB5AW33B5"
+      ],
+      "inspect": [
+        {
+          "doc": "se",
+          "model": "XB5AW33B5",
+          "status": "条件一致",
+          "order_page": 1,
+          "pages": {
+            "contacts": 1,
+            "lamp_voltage": 1
+          }
+        },
+        {
+          "doc": "ad",
+          "model": "GCX1202-120L",
+          "status": "対象外"
+        }
+      ]
+    },
+    {
+      "id": "SEL-10",
+      "documents": [
+        "se",
+        "ad"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押しボタン。照光はDC24V",
+      "matches": [
+        "XB5AW33B5"
+      ],
+      "inspect": [
+        {
+          "doc": "se",
+          "model": "XB5AW33B5",
+          "status": "条件一致",
+          "order_page": 1,
+          "pages": {
+            "contacts": 1,
+            "lamp_voltage": 1
+          }
+        },
+        {
+          "doc": "ad",
+          "model": "GCX1202-120L",
+          "status": "対象外"
+        }
+      ]
+    },
+    {
+      "id": "SEL-11",
+      "documents": [
+        "se",
+        "ad"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押し釦。照光はDC120V",
+      "matches": [],
+      "inspect": [
+        {
+          "doc": "se",
+          "model": "XB5AW33B5",
+          "status": "対象外",
+          "reasons": {
+            "lamp_voltage": "不一致",
+            "contacts": "一致"
+          }
+        },
+        {
+          "doc": "ad",
+          "model": "GCX1202-120L",
+          "status": "対象外",
+          "reasons": {
+            "lamp_voltage": "一致",
+            "contacts": "不一致"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SEL-12",
+      "documents": [
+        "se",
+        "ad"
+      ],
+      "query": "φ22、緑、モーメンタリ、1aの照光押し釦。照光はDC120V",
+      "matches": [
+        "GCX1202-120L"
+      ],
+      "inspect": []
+    },
+    {
+      "id": "SEL-13",
+      "documents": [
+        "se"
+      ],
+      "query": "φ22、緑、維持形、1a1bの照光押し釦。照光はDC24V",
+      "matches": [],
+      "inspect": [
+        {
+          "doc": "se",
+          "model": "XB5AW33B5",
+          "status": "対象外",
+          "reasons": {
+            "operation": "不一致"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SEL-14",
+      "documents": [
+        "se",
+        "bom"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押し釦。照光はDC24V",
+      "matches": [
+        "XB5AW33B5"
+      ],
+      "inspect": [
+        {
+          "doc": "bom",
+          "model": "XB5AW33B5",
+          "status": "要確認",
+          "order_page": 0,
+          "parts": [
+            [
+              "ZB5AW0B35",
+              1,
+              103
+            ],
+            [
+              "ZB5AW333",
+              1,
+              103
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SEL-15",
+      "documents": [
+        "bom"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押し釦。照光はDC24V",
+      "matches": [],
+      "inspect": [
+        {
+          "doc": "bom",
+          "model": "XB5AW33B5",
+          "status": "要確認",
+          "order_page": 0
+        }
+      ]
+    },
+    {
+      "id": "SEL-16",
+      "documents": [
+        "se"
+      ],
+      "query": "φ22、緑、モーメンタリ、1a1bの照光押し釦。照光はDC24V、防爆",
+      "matches": [],
+      "inspect": []
+    }
+  ]
+}

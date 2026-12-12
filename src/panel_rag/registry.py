@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Lock
 
 from .models import DocumentRecord
+from .categories import CATEGORIES, filename_category
 
 
 class DocumentRegistry:
@@ -16,7 +17,11 @@ class DocumentRegistry:
 
     def list_documents(self) -> list[DocumentRecord]:
         payload = self._read()
-        records = [DocumentRecord(**item) for item in payload["documents"]]
+        records = []
+        for item in payload["documents"]:
+            if "category" not in item:
+                item["category"] = filename_category(item["file_name"])
+            records.append(DocumentRecord(**item))
         return sorted(records, key=lambda item: item.ingested_at_utc, reverse=True)
 
     def find_by_sha256(self, sha256: str) -> DocumentRecord | None:
@@ -35,6 +40,20 @@ class DocumentRegistry:
             ]
             payload["documents"].append(asdict(record))
             self._write(payload)
+
+    def set_category(self, document_id: str, category: str, *, manufacturer: str | None = None) -> None:
+        if category not in CATEGORIES:
+            raise ValueError("カテゴリを選択してください。")
+        with self._lock:
+            payload = self._read()
+            for item in payload["documents"]:
+                if item["document_id"] == document_id:
+                    item["category"] = category
+                    if manufacturer is not None:
+                        item["manufacturer"] = manufacturer.strip()
+                    self._write(payload)
+                    return
+            raise ValueError("指定した資料がありません。")
 
     def _read(self) -> dict:
         if not self.path.exists():

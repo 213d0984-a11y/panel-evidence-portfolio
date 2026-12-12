@@ -33,11 +33,18 @@ def main(label=None):
                    'handoff-v052.md','handoff-v052-metrics.json',
                    'demo_crowdworks_v052.mp4','demo_crowdworks_v052.srt','portfolio-final-metrics.json',
                    'public-release-check.md','public-release-metrics.json']
+    approved_docs += ['01-documents.png', '02-choose.png', '03-input.png', '04-compare.png', '05-filter.png', '06-evidence.png', '06b-original.png', '07-order.png', '08-refusal.png', 'panel-evidence-demo.mp4', 'panel-evidence-preview.gif', 'selection-demo.csv', 'wide-16x9.png']
     files += [ROOT/'docs/portfolio'/name for name in approved_docs if (ROOT/'docs/portfolio'/name).is_file()]
     approved_edit=['README.md','editing-report.md','project.json','render.py',
                    'check_output.py','verify_playback.cjs','verification.json']
     files += [ROOT/'docs/portfolio/video_edit'/name for name in approved_edit
               if (ROOT/'docs/portfolio/video_edit'/name).is_file()]
+    selection_files = ['docs/equipment-selection.md','scripts/evaluate_selection.py','scripts/check_equipment_form.py',
+                       'scripts/create_selection_samples.py','scripts/check_selection_consistency.py',
+                       'scripts/check_conditional_power.py','scripts/check_supply_limits.py',
+                       'scripts/check_supply_paths.py','docs/selection-acceptance.md',
+                       'scripts/check_equivalent_orders.py','scripts/check_load_equivalence.py']
+    files += [ROOT/name for name in selection_files if (ROOT/name).is_file()]
     files += [ROOT/'docs/architecture.md',ROOT/'docs/architecture.svg',
               ROOT/'scripts/evaluate_benchmark.py',ROOT/'scripts/recheck_audit.py',ROOT/'scripts/report_audit.py',ROOT/'scripts/build_release.py']
     manifest=[]

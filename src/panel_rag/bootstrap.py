@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import replace
 
 from .config import AppSettings
 from .embeddings import SentenceTransformerEmbedder
@@ -10,8 +11,10 @@ from .service import RAGService
 from .vector_store import QdrantVectorStore
 
 
-def build_service(base_dir: Path | None = None) -> tuple[RAGService, AppSettings]:
+def build_service(base_dir: Path | None = None, *, local_answers: bool = False) -> tuple[RAGService, AppSettings]:
     settings = AppSettings.from_env(base_dir)
+    if local_answers:
+        settings = replace(settings, llm_provider="extractive")
     embedder = SentenceTransformerEmbedder(settings.embedding_model)
     vector_store = QdrantVectorStore(
         settings.qdrant_dir,

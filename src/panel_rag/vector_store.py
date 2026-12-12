@@ -56,10 +56,18 @@ class QdrantVectorStore:
                 wait=True,
             )
 
-    def search(self, query_vector: list[float], *, limit: int, question: str | None = None) -> list[SearchHit]:
+    def search(self, query_vector: list[float], *, limit: int, question: str | None = None,
+               document_ids: frozenset[str] | None = None) -> list[SearchHit]:
+        query_filter = None
+        if document_ids is not None:
+            if not document_ids:
+                return []
+            query_filter = models.Filter(must=[models.FieldCondition(
+                key="document_id", match=models.MatchAny(any=sorted(document_ids)))])
         response = self.client.query_points(
             collection_name=self.collection_name,
             query=query_vector,
+            query_filter=query_filter,
             limit=max(1, self.count()) if question else limit,
             with_payload=True,
         )
@@ -81,14 +89,17 @@ class QdrantVectorStore:
             return hits[:limit]
         # Full scan is deliberate for the small local corpus: no new vector schema,
         # no embeddings rebuilt. Cache only the lexical token statistics.
-        if self._lexical is None:
-            self._lexical = LexicalIndex(sorted(hits, key=lambda h: h.chunk_id))
-        lexical = self._lexical.search(question)
+        index = self._lexical if document_ids is None else None
+        if index is None:
+            index = LexicalIndex(sorted(hits, key=lambda h: h.chunk_id))
+            if document_ids is None:
+                self._lexical = index
+        lexical = index.search(question)
         dense_rank = {h.chunk_id: rank for rank, h in enumerate(hits, 1)}
         dense_hits = {h.chunk_id: h for h in hits}
         fusion = {h.chunk_id: (0, 1/(60+dense_rank[h.chunk_id]), 0.0) for h in hits}
-        for rank, (index, matches, bm25) in enumerate(lexical, 1):
-            key = self._lexical.hits[index].chunk_id
+        for rank, (position, matches, bm25) in enumerate(lexical, 1):
+            key = index.hits[position].chunk_id
             fusion[key] = (matches, fusion[key][1] + 1/(60+rank), bm25)
         ordered = sorted(fusion, key=lambda key: (-fusion[key][0], -fusion[key][1], key))
         # score remains cosine similarity: the existing threshold must not be
@@ -96,9 +107,10 @@ class QdrantVectorStore:
         return [replace(dense_hits[key], fusion_score=fusion[key][1], lexical_score=fusion[key][2])
                 for key in ordered[:limit]]
 
-    def search_evidence(self, query_vector, *, limit, question, min_score, page_enricher=None):
+    def search_evidence(self, query_vector, *, limit, question, min_score, page_enricher=None,
+                        document_ids=None):
         from .retrieval import evidence_pages
-        candidates = self.search(query_vector, limit=max(1, self.count()), question=question)
+        candidates = self.search(query_vector, limit=max(1, self.count()), question=question, document_ids=document_ids)
         return evidence_pages(question, candidates, limit, min_score, page_enricher)
 
     def delete_document(self, document_id: str) -> None:

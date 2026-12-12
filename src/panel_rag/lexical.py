@@ -3,6 +3,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
+from .equipment_names import equipment_words
 
 
 def normalize(text: str) -> str:
@@ -17,6 +18,12 @@ def normalize(text: str) -> str:
 def identifiers(text: str) -> list[str]:
     # A space between mixed alphanumeric components is a model separator.
     value = normalize(text)
+    # AC100 / DC24 denote supplies even when the V is omitted.
+    value = re.sub(r'(?<![a-z0-9./-])(?:ac|dc)\s*\d+(?:\.\d+)?(?![a-z0-9./-])', ' ', value)
+    # A single-letter variant at the end of a model phrase stays part of
+    # the requested code, including when a Japanese particle follows it.
+    value = re.sub(r'(?<![a-z0-9])([a-z][a-z0-9./-]*\d)[ \t]+([a-z])(?=の|は|と|を|について|[?？]|$)',
+                   r'\1-\2', value)
     quantity = r'(?:ac|dc)?\d+(?:\.\d+)?(?:w|kw|v|a|ma|hz|vac|vdc|mm)'
     def join_parts(match):
         left,right=match.group(1),match.group(2)
@@ -64,8 +71,32 @@ def identifier_present(identifier: str, text: str) -> bool:
     return re.search(pattern + ending, value) is not None
 
 
+def model_in_evidence(model, text, *, series=False):
+    """For an individual model require the whole code, including its suffix."""
+    key = identifier_key(model)
+    if series or key.isalpha():
+        return identifier_present(model, text)
+    value = unicodedata.normalize('NFKC', text).translate(str.maketrans('‐‑‒–—−﹣－', '--------'))
+    pattern = r'[- \t]*'.join(map(re.escape, key))
+    # A separated single letter can be a suffix ("QX 48 B"). Do not consume
+    # a following value with a unit, or letters belonging to ordinary prose.
+    suffix = r'(?![a-z0-9]|[./][a-z0-9]|[ \t]*-[ \t]*[a-z0-9]|[ \t]+[a-z](?=[ \t]*(?:$|[:;])|[ \t]+[a-z]))'
+    if re.search(r'(?<![a-z0-9./-])' + pattern + suffix, value, re.I | re.M | re.ASCII):
+        return True
+    # A slash can list two fully spelled-out siblings (e.g. 72.15/72.26).
+    # A short suffix such as "/B" or "/2" does not identify a second model.
+    for group in re.findall(r'(?<![\w./-])([a-z0-9.-]+(?:/[a-z0-9.-]+)+)',value,re.I|re.ASCII):
+        parts = group.rstrip('.').lower().split('/')
+        if key not in [identifier_key(part) for part in parts]: continue
+        families = [re.fullmatch(r'(\d+\.)\d+(?:\.\d+)*|([a-z]+[-.]?)\d+[a-z0-9.-]*',part)
+                    for part in parts]
+        if all(families) and len({m[1] or m[2] for m in families}) == 1:
+            return True
+    return False
+
+
 def terms(text: str) -> list[str]:
-    value = normalize(text)
+    value = normalize(equipment_words(text))
     words = re.findall(r'[a-z0-9]+', value)
     for run in re.findall(r'[\u3040-\u30ff\u3400-\u9fff]+', value):
         words.extend(run[i:i+2] for i in range(len(run)-1))

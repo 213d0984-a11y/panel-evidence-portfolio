@@ -1,162 +1,254 @@
-"""Local, source-first portfolio UI. Uploaded PDF text is never HTML."""
-from pathlib import Path
+"""Local portfolio UI for searching and checking technical PDFs."""
+from collections import Counter
 import json
-import streamlit as st
-from panel_rag.bootstrap import build_service
-from panel_rag.evaluation import evaluate, load_dataset, summarize
+from pathlib import Path
 
-ROOT=Path(__file__).resolve().parent
-st.set_page_config(page_title="Panel Evidence | 技術文書検索",page_icon="⚡",layout="wide")
+import pymupdf
+import streamlit as st
+
+from panel_rag.bootstrap import build_service
+from panel_rag.categories import CATEGORIES
+from panel_rag.evaluation import evaluate, load_dataset, summarize
+from panel_rag.selection_ui import browse_equipment, selection_view, selected_equipment_view
+from panel_rag.selection import is_selection_query
+from panel_rag.selection_catalog import select_equipment
+
+ROOT = Path(__file__).resolve().parent
+ALL = "すべて"
+AUTO = "ファイル名から分類"
+PROPERTIES = ("電源電圧", "定格出力電流", "使用周囲温度", "保護構造", "締付トルク", "適合電線")
+
+st.set_page_config(page_title="技術文書検索", page_icon="⚡", layout="wide")
 st.markdown("""
 <style>
-.stApp {background:#f5f7fa}
-h1 {letter-spacing:-.04em;color:#163047}
-div[data-testid="stMetric"] {background:white;border:1px solid #dde4eb;border-radius:12px;padding:15px}
+.stMainBlockContainer {max-width: 1160px; padding-top: 3.5rem}
+h1 {font-size: 2rem !important; letter-spacing: .01em}
+[data-testid="stSidebar"] {min-width: 210px; max-width: 275px}
 </style>
-""",unsafe_allow_html=True)
+""", unsafe_allow_html=True)
+
 
 @st.cache_resource(show_spinner=False)
 def get_service():
-    return build_service(ROOT)
+    return build_service(ROOT, local_answers=True)
 
-st.caption("PANEL EVIDENCE  /  技術者のための文書検索")
-st.title("技術仕様を、根拠から確認する。")
-st.write("複数の資料から、型式・仕様・出典を確認。十分な根拠が見つからなければ回答を控えます。")
+
+def append_property():
+    item = st.session_state.property_hint
+    if item:
+        current = st.session_state.get("question", "").strip().rstrip("？?")
+        st.session_state.question = f"{current} {item}は？".lstrip()
+        st.session_state.property_hint = None
+
+
+def show_citation(context, service, documents):
+    hit = context.hit
+    meta = hit.metadata
+    same_name = sum(d.file_name == hit.file_name for d in documents) > 1
+    name = f"{hit.file_name} ({hit.document_id[:8]})" if same_name else hit.file_name
+    with st.container(border=True):
+        st.text(f"[{context.context_id}] {name}　／　PDF物理ページ {hit.page_number}")
+        facts = meta.get("structured_facts", [])
+        excerpt = meta.get("supplemental_excerpt") if facts else meta.get("model_excerpt")
+        if meta.get("binding_proof_only"):
+            st.caption("型式と仕様列の対応を確認するページ")
+        if facts:
+            rows = []
+            for fact in facts:
+                binding = fact.get("binding") or {}
+                condition = " ／ ".join(fact["conditions"]) or (
+                    "原本の適用条件を参照" if binding else "対象行共通")
+                if binding and binding["page"] != hit.page_number:
+                    condition += f"（型式の対応はPDF {binding['page']}ページ）"
+                rows.append({"型式": fact.get("display_model", fact["model"]),
+                             "仕様項目": " ".join(fact["original_label"].split()),
+                             "値（原文）": fact["value"], "適用条件": condition})
+            st.dataframe(rows, hide_index=True, width="stretch")
+        if excerpt:
+            st.caption("根拠原文")
+            st.text(excerpt)
+        if hit.text != excerpt:
+            with st.expander("ページの原文", expanded=not facts and not excerpt and len(hit.text) <= 900):
+                st.text(hit.text)
+        path = service.document_path(hit.document_id)
+        if path:
+            with st.expander("原本を確認"):
+                if st.toggle("該当ページを表示", key=f"preview-{hit.document_id}-{hit.page_number}"):
+                    try:
+                        with pymupdf.open(path) as pdf:
+                            page = pdf[hit.page_number - 1]
+                            zoom = min(2.0, 1600 / max(page.rect.width, page.rect.height))
+                            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+                            st.image(pix.tobytes("png"), caption=f"{name}　p.{hit.page_number}")
+                    except (RuntimeError, ValueError, OSError, IndexError) as exc:
+                        st.error(f"原本ページを表示できませんでした。{exc}")
+                st.download_button("原本PDFを保存して確認", path.read_bytes(), file_name=hit.file_name,
+                                   mime="application/pdf", key=f"pdf-{context.context_id}")
+
+
+st.title("技術文書検索")
 try:
-    with st.spinner("検索モデルを準備しています。初回のみダウンロードが必要です。"):
-        service,settings=get_service()
+    with st.spinner("検索モデルを準備しています…"):
+        service, settings = get_service()
 except Exception as exc:
-    st.error(f"起動できませんでした: {exc}")
-    st.info("READMEの起動手順、ネットワーク接続、同じ索引を別プロセスで開いていないか確認してください。")
+    st.error(f"起動できませんでした。{exc}")
     st.stop()
 
-documents=service.list_documents()
-cols=st.columns(3)
-cols[0].metric("登録資料",f"{len(documents)} 冊")
-cols[1].metric("対象ページ",sum(d.page_count for d in documents))
-cols[2].metric("回答モード","根拠原文" if settings.llm_provider=="extractive" else "外部API")
+documents = service.list_documents()
+counts = Counter(d.category for d in documents)
+categories = [ALL, *(c for c in CATEGORIES if counts[c])]
 with st.sidebar:
-    st.subheader("利用上の注意")
-    st.write("ローカル・単一利用者向けの検証版です。設計判断、法規適合、部品選定の最終確認は技術者が行ってください。")
-    st.caption("表の列・極数・負荷条件・脚注は原本でも確認してください。")
-    if settings.llm_provider=="extractive":
-        st.success("回答生成の外部API送信なし")
-        st.caption("初回のEmbeddingモデル取得には通信します。")
-    else:
-        st.warning("質問と根拠本文を外部APIへ送信します。機密資料を登録しないでください。")
-    with st.expander("検索設定"):
-        st.write({"Embedding":settings.embedding_model,"最大根拠ページ":settings.top_k,"cosine閾値":settings.min_relevance_score})
+    category = st.radio("製品カテゴリ", categories, key="category",
+                        format_func=lambda c: f"{c}　{len(documents) if c == ALL else counts[c]}冊")
+selected = [d for d in documents if category == ALL or category == d.category]
+selected_ids = frozenset(d.document_id for d in selected)
+search_tab, library_tab = st.tabs(["検索", "資料一覧"])
 
-search_tab,register_tab,quality_tab=st.tabs(["質問・根拠","資料の登録","品質と限界"])
 with search_tab:
-    if not documents:
-        st.info("まず「資料の登録」で、自作サンプルを登録してください。")
-    question=st.text_area("確認したい仕様",placeholder="例：PWR-240-24の定格出力電流は？",height=90)
-    st.caption("型式、仕様項目、必要な条件を含めると確認しやすくなります。")
-    if st.button("根拠を検索",type="primary",disabled=not documents,width="stretch"):
-        try:
-            with st.spinner("対象の型式・仕様・根拠を照合しています…"):
-                st.session_state["answer"]=service.ask(question)
-                st.session_state["answered_question"]=question
-        except Exception as exc:
-            st.error(f"検索できませんでした: {exc}")
-    result=st.session_state.get("answer")
-    if result:
-        st.subheader(st.session_state["answered_question"])
-        if not result.answerable:
-            st.warning(result.answer)
-            st.caption(result.refusal_reason or "根拠不足")
-            st.write("資料に存在しないと断定した結果ではありません。抽出・検索・適用条件の確認に失敗した場合も拒否します。")
+    st.caption(f"検索対象　{category}　{len(selected)}冊")
+    kind = st.selectbox("機器の種類", ("DC電源", "押し釦", "型式・文章で検索"),
+                        index=None, placeholder="機器を選択", key="equipment-kind")
+    if kind in ("DC電源", "押し釦"):
+        family = "電源" if kind == "DC電源" else "押しボタン・表示灯"
+        if category not in (ALL, family, "未分類"):
+            st.info(f"検索対象は「{category}」です。左の製品カテゴリで「すべて」または「{family}」を選んでください。")
+        elif selected:
+            browse_equipment(service, selected, family)
         else:
-            st.success(f"確認用の根拠が {len(result.citations)} ページ見つかりました。")
-            has_bound_values=any(c.hit.metadata.get('structured_facts') for c in result.citations)
-            if settings.llm_provider!="extractive" or has_bound_values:
-                st.text(result.answer)
-            if settings.llm_provider=="extractive":
-                st.caption("原文と、位置情報で対応を確認できた表の値を示します。設計判断は行いません。")
-            for context in result.citations:
-                hit=context.hit
-                with st.container(border=True):
-                    st.markdown(f"**{context.context_id}｜{hit.file_name}**")
-                    st.caption(f"PDF物理ページ {hit.page_number}（印刷ページ番号とは異なる場合があります）")
-                    if sum(d.file_name==hit.file_name for d in documents)>1:
-                        st.caption(f"同名の別資料と区別する識別子: {hit.document_id[:8]}")
-                    if hit.metadata.get('binding_proof_only'):
-                        st.caption("型式と仕様列の対応を示す補助出典です。仕様値そのものの根拠とは区別しています。")
-                    approved=hit.metadata.get('structured_facts',[])
-                    facts=[{"model":f.get('display_model',f["model"]),"property":" ".join(f["original_label"].split())+" / "+('/'.join(f['conditions']) or ('原本の適用条件を参照' if f.get('binding') else '対象行共通')),"value":f["value"]}
-                              for f in approved] if approved else list(hit.metadata.get("table_facts",[]))
-                    if facts:
-                        st.write("列が明示されている型式別のセル")
-                        st.dataframe([{"型式":f["model"],"項目（原文）":f["property"],"値（原文）":f["value"]} for f in facts],hide_index=True,width="stretch")
-                        st.caption("空セル・結合セルは推測補完していません。共通条件と脚注は原本を参照してください。")
-                    bindings={(f['model'],f['binding']['page']):f['binding'] for f in hit.metadata.get('structured_facts',[]) if f.get('binding')}
-                    for (model,page_number),binding in bindings.items():
-                        reference=next((c.context_id for c in result.citations if c.hit.document_id==hit.document_id and c.hit.page_number==page_number),'')
-                        same_page=page_number==hit.page_number
-                        st.caption(f"{model}の対応根拠: {reference} / PDF {page_number}ページ / "+binding.get('summary',('明示された型式列' if same_page else '同じ見出し内で出力電圧・出力電流が一意に対応')))
-                    with st.expander("根拠本文を読む",expanded=len(result.citations)==1 and not approved):
-                        st.text(hit.text)
-                    path=service.document_path(hit.document_id)
-                    if path:
-                        st.download_button("原本PDFを保存して確認",path.read_bytes(),file_name=hit.file_name,mime="application/pdf",key=f"pdf-{context.context_id}")
-        with st.expander("検索候補（回答根拠とは限りません）"):
-            for h in result.retrieved_hits:
-                st.caption(f"{h.file_name} / PDF {h.page_number}ページ / cosine {h.score:.3f}")
-                st.text(h.text[:300])
-with register_tab:
-    st.subheader("資料を追加")
-    st.write("テキストを選択できるPDFが対象です。公開デモには自作資料だけを使ってください。")
-    # A registration triggers a rerun to refresh the list. Keep its outcome
-    # across that rerun, including a rejected/corrupt upload.
-    for succeeded,message in st.session_state.get('registration_feedback',[]):
-        (st.success if succeeded else st.error)(message)
-    if st.button("自作サンプル3冊を登録（API不要）"):
+            st.info("検索対象にPDFを登録してください。")
+    else:
+        with (st.expander("型式・文章で検索") if kind is None else st.container()):
+            mode=st.radio("検索方法",("自動","条件から機器選定","型式の仕様照会"),horizontal=True,label_visibility="collapsed")
+            query_col, action_col = st.columns([5, 1], vertical_alignment="bottom")
+            question = query_col.text_input("確認したい仕様・機器の条件", key="question",
+                                            placeholder="例　DC24出力、AC100入力のDC電源").strip()
+            selecting=mode=="条件から機器選定" or (mode=="自動" and is_selection_query(question))
+            if settings.llm_provider != "extractive" and not selecting:
+                st.warning("外部APIモードです。仕様照会を実行すると質問と根拠本文を送信します。")
+            submitted = action_col.button("候補を検索" if selecting else "根拠を検索", type="primary", width="stretch",
+                                           disabled=not question or not selected)
+            st.pills("仕様項目を質問に追加", PROPERTIES, key="property_hint", on_change=append_property)
+            if not documents:
+                st.info("「資料一覧」からPDFを追加するか、自作サンプルを登録してください。")
+            signature = (question, category, selected_ids, mode)
+            if submitted or st.session_state.get("result_scope") != signature:
+                st.session_state.pop("answer", None)
+                st.session_state.pop("selection_result", None)
+                st.session_state.pop("result_scope", None)
+            if submitted and question and selected:
+                try:
+                    with st.spinner("資料の根拠を確認しています…"):
+                        if selecting:
+                            st.session_state.selection_result=select_equipment(service,selected,question)
+                        else:
+                            st.session_state.answer=(service.ask(question) if category == ALL else
+                                                     service.ask(question,document_ids=selected_ids))
+                    st.session_state.result_scope = signature
+                except Exception as exc:
+                    st.error(f"検索できませんでした。{exc}")
+            result = st.session_state.get("answer")
+            if result:
+                if result.answerable:
+                    st.subheader("検索結果")
+                    if settings.llm_provider != "extractive":
+                        st.text(result.answer)
+                    for context in result.citations:
+                        show_citation(context, service, selected)
+                else:
+                    st.warning(result.answer)
+                    if result.refusal_reason:
+                        st.caption(result.refusal_reason)
+                if result.retrieved_hits:
+                    with st.expander("検索候補を見る"):
+                        candidates = result.retrieved_hits
+                        index = st.selectbox("候補ページ", range(len(candidates)),
+                                             format_func=lambda i: f"{candidates[i].file_name}　p.{candidates[i].page_number}",
+                                             key="candidate-page")
+                        st.text(candidates[index].text[:1000])
+
+            if "selection_result" in st.session_state:
+                selection_view(service,selected,question,st.session_state.selection_result)
+    selected_equipment_view(selected)
+
+with library_tab:
+    st.caption(f"{category}　{len(selected)}冊")
+    if selected:
+        st.dataframe([{"資料名": d.file_name, "メーカー": d.manufacturer or "未登録", "カテゴリ": d.category, "ページ数": d.page_count}
+                      for d in selected], hide_index=True, width="stretch")
+        with st.expander("資料の詳細・カテゴリ編集"):
+            records = {d.document_id: d for d in selected}
+            identifier = st.selectbox("資料", list(records), format_func=lambda k:
+                                      f"{records[k].file_name}（{k[:8]}）")
+            doc = records[identifier]
+            st.caption(f"{doc.page_count}ページ ／ {doc.chunk_count}チャンク")
+            new_category = st.selectbox("この資料のカテゴリ", CATEGORIES, index=CATEGORIES.index(doc.category),
+                                        key=f"edit-{identifier}-{doc.category}")
+            maker = st.text_input("メーカー（資料の発行元で確認）", value=doc.manufacturer,
+                                  key=f"maker-{identifier}", max_chars=90)
+            if st.button("資料情報を保存", disabled=(new_category, maker.strip()) == (doc.category, doc.manufacturer)):
+                service.registry.set_category(identifier, new_category, manufacturer=maker)
+                st.session_state.pop("answer", None)
+                st.rerun()
+    else:
+        st.caption("登録資料はありません。")
+    for ok, message in st.session_state.get("registration_feedback", []):
+        (st.success if ok else st.error)(message)
+    with st.expander("PDFを追加", expanded=not documents):
+        uploads = st.file_uploader("PDFを選択（複数可・1冊50MBまで）", type=["pdf"], accept_multiple_files=True)
+        assign = st.selectbox("追加する資料のカテゴリ", (AUTO, *CATEGORIES))
+        upload_maker = st.text_input("追加する資料のメーカー（任意）", max_chars=90)
+        if st.button("選択した資料を登録", disabled=not uploads):
+            feedback = []
+            for upload in uploads or []:
+                try:
+                    options = {} if assign == AUTO else {"category": assign}
+                    if upload_maker.strip():
+                        options["manufacturer"] = upload_maker.strip()
+                    with st.spinner(f"{upload.name}を登録中…"):
+                        outcome = service.ingest_pdf(upload.name, upload.getvalue(), **options)
+                    feedback.append((True, f"{upload.name}　" + ("登録済み" if outcome.already_registered else "登録完了")))
+                except Exception as exc:
+                    feedback.append((False, f"{upload.name}: {exc}"))
+            st.session_state.registration_feedback = feedback
+            st.session_state.pop("answer", None)
+            st.rerun()
+    with st.expander("機器選定を試す", expanded=not documents):
+        st.caption("架空の電源2型式と押し釦2型式を登録します。実際の設計・手配には使えません。")
+        if st.button("選定用サンプル2冊を登録"):
+            try:
+                with st.spinner("選定用サンプルを登録しています…"):
+                    for path in sorted((ROOT / "sample_data/pdfs/selection").glob("*.pdf")):
+                        service.ingest_pdf(path.name, path.read_bytes(), manufacturer="Demo Electric（架空）")
+                st.session_state.registration_feedback = [(True, "「検索」でDC電源を選び、2型式を比較できます。")]
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+    demo_files = sorted((ROOT / "sample_data/pdfs").glob("*.pdf"))
+    missing_demo = {p.name for p in demo_files} - {d.file_name for d in documents}
+    if missing_demo and st.button("自作サンプル3冊を登録"):
         try:
-            with st.spinner("登録中…"):
-                for path in sorted((ROOT/"sample_data/pdfs").glob("*.pdf")):
-                    service.ingest_pdf(path.name,path.read_bytes())
+            with st.spinner("サンプルを登録しています…"):
+                for path in demo_files:
+                    service.ingest_pdf(path.name, path.read_bytes())
             st.rerun()
         except Exception as exc:
             st.error(str(exc))
-    uploads=st.file_uploader("PDFを選択（複数可・1冊50MBまで）",type=["pdf"],accept_multiple_files=True)
-    if st.button("選択した資料を登録",disabled=not uploads):
-        feedback=[]
-        for upload in uploads or []:
+
+    with st.expander("ヘルプ・検証記録"):
+        st.write("テキストを選択できるPDFが対象です。型式、適用条件、脚注は引用元の原本で確認してください。")
+        st.caption(f"検索モデル {settings.embedding_model} ／ 最大{settings.top_k}ページ ／ 閾値 {settings.min_relevance_score}")
+        public = ROOT / "docs/portfolio/metrics.json"
+        if public.exists():
+            st.write("保存済み評価の可否判定・ページ引用成績は、仕様値の完全正答率とは異なります。")
+            st.json(json.loads(public.read_text(encoding="utf-8")), expanded=False)
+        if settings.llm_provider != "extractive":
+            st.warning("評価を実行すると外部APIに質問と根拠本文を送信します。")
+        if st.button("自作サンプル8問を評価", disabled=not documents):
             try:
-                with st.spinner(f"{upload.name}を登録中…"):
-                    ingested=service.ingest_pdf(upload.name,upload.getvalue())
-                feedback.append((True,f"{upload.name}: "+("登録済み（重複なし）" if ingested.already_registered else "登録完了")))
+                with st.spinner("評価中…"):
+                    rows = evaluate(service, load_dataset(ROOT / "sample_data/evaluation.json"))
+                st.json(summarize(rows))
+                st.dataframe([{"ID": r.case_id, "可否正解": r.answerability_correct,
+                               "出典再現": r.source_recall, "合格": r.passed} for r in rows], hide_index=True)
             except Exception as exc:
-                feedback.append((False,f"{upload.name}: {exc}"))
-        st.session_state['registration_feedback']=feedback
-        st.session_state.pop("answer",None)
-        st.rerun()
-    st.subheader("登録資料一覧")
-    st.dataframe([{"資料名":d.file_name,"ページ":d.page_count,"チャンク":d.chunk_count} for d in documents],hide_index=True,width="stretch")
-    st.caption("スキャン、暗号化、破損PDFは対象外。異なる版を混在させると適用判断が難しくなります。")
-with quality_tab:
-    st.subheader("性能は、評価条件と一緒に見る")
-    st.write("旧28問は変更せず比較しています。未知資料の初回結果と、修正後の再試験を分けて記録します。")
-    public=ROOT/"docs/portfolio/metrics.json"
-    if public.exists():
-        measured=json.loads(public.read_text(encoding="utf-8"))
-        fixed=measured['fixed_28']
-        quality_cols=st.columns(3)
-        quality_cols[0].metric("固定28問：可否正解",f"{fixed['answerability_accuracy']:.1%}")
-        quality_cols[1].metric("答えなし5問：拒否",f"{fixed['unanswerable_refusal_rate']:.0%}")
-        quality_cols[2].metric("新規資料10問：可否正解",f"{measured['MEAN_WELL_blind_first_pass_10']['answerability_accuracy']:.0%}")
-        st.caption("新規資料はコード固定後の初回結果です。対象は電源資料で、他の製品カテゴリの性能を保証する数字ではありません。")
-        with st.expander("評価条件と全指標"):
-            st.json(measured)
-    st.warning("ページ取得・引用一致の合格は、表の数値や適用条件の完全な正解を保証しません。")
-    st.write("未解決：省略型式・別名、共通仕様の継承、結合セル、複雑な表の列対応、未知の仕様表現。")
-    st.caption("この画面から行う評価は自作ダミー資料の8問です。外部APIモードではAPIを使用します。")
-    if st.button("自作サンプル8問を評価"):
-        try:
-            with st.spinner("評価中…"):
-                rows=evaluate(service,load_dataset(ROOT/"sample_data/evaluation.json"))
-            st.json(summarize(rows))
-            st.dataframe([{"ID":r.case_id,"可否正解":r.answerability_correct,"出典再現":r.source_recall,"合格":r.passed} for r in rows],hide_index=True)
-        except Exception as exc:
-            st.error(str(exc))
+                st.error(f"評価できませんでした。{exc}")

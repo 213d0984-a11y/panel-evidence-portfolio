@@ -1,98 +1,520 @@
 {
-  "app_version": "0.5.2",
-  "evaluation_date": "2026-10-24",
+  "build": "panel-evidence-v0.5.2-continuous-range-final-20261212",
+  "reviewed_zip_sha256": "031e4af0138025c4423ad35fc1abba619e094ad3300ea83709f93c4d0619a420",
+  "pytest": {
+    "development": 524,
+    "unpacked": 524
+  },
   "fixed28": {
     "cases": 28,
     "answerability_accuracy": 0.9642857142857143,
-    "strict_pass_rate": 0.9285714285714286,
+    "strict_pass_rate": 0.9642857142857143,
     "document_retrieval_recall": 1.0,
     "page_retrieval_recall": 0.9782608695652174,
     "citation_recall": 0.9565217391304348,
-    "citation_page_recall": 0.9130434782608695,
+    "citation_page_recall": 0.9565217391304348,
     "unanswerable_refusal_rate": 1.0,
     "answerable_false_refusal_rate": 0.043478260869565216,
-    "complete_bound_value_presentation_rate": 0.13043478260869565
+    "complete_bound_value_presentation_rate": 0.2608695652173913
   },
-  "fixed28_categories": {
-    "A": {
-      "count": 8,
-      "answerability_correct": 8,
-      "strict_pass": 7
+  "equipment_selection": {
+    "passed": 15,
+    "total": 16
+  },
+  "metric_note": "Strict pass measures answerability/source/page agreement. Bound-value presentation measures typed model/property coverage, not correctness of all values/conditions. Whole-page excerpts do not count as direct value answers.",
+  "code_sha256": {
+    "bootstrap.py": "ea2a7b6bd41ea50968e2f236a667c3261dbecebb19d1fc66dc23adb1a9689284",
+    "catalog_tables.py": "877ab6da6db112a6cde483a513c4b8fea642b44204fbfa9e138abc0c1e950f7d",
+    "categories.py": "089c80caf6971e8877d0aafdcd053e7c83a30b359d615a4ef8ca41e94e3c54e6",
+    "chunking.py": "8c653ad38629ebfb44552db2d4b62df4296fa7ae855afcdc6cfffb6e278cd90a",
+    "comparison.py": "2bd9e6fee667ca53a2444cc2a469f625e94e609102b91a351a3e2521aeeca790",
+    "config.py": "0b6288824b761cb908f44a3ba3d412a3285a51cf51b92e9534167f1d1b50cf33",
+    "contact_tables.py": "df4cc5ad43fbcf19c18379a5ec89a809f85c4037cef1130e33962ebffe406b1a",
+    "embeddings.py": "0469bebcf94ed221b7ef1bd46268caedd9469c4c7b08bd3350b5d89f527a21a7",
+    "equipment_form.py": "33e2075570d42ac1a4acae51d05cc5fa2ffd6d2cefe944b68ebb187a75de6958",
+    "equipment_names.py": "7ad205f170fa5704f8fa933d9a6d336bd6af7d910b71f185d03f8c6d98979547",
+    "evaluation.py": "5e544a99464ba5a9e717659ff1f27d853f1c64e54fb95b8742e0368b8a8f19e1",
+    "evidence.py": "96d8e3e6b7a0c0ef545b51ca8260a8a6e17c9edc966bdabb7eba47b1e033cd6c",
+    "lexical.py": "c45ce6b4b1ecb37e54643193c40247c532c70aea9ba49213b95f52b3f65b35d8",
+    "llm.py": "c036a312de967586998a54513817bbdddecbbd152de4577a4bb93e24054e5a7c",
+    "load_curves.py": "9378e4b683f71b288d9a2dffbcee6bbdee61f437e75d165cd6336393a5ed47c8",
+    "matrix_binding.py": "7bcf2d34442ba69a067f634cdda3d0cdc881519871b751863b6ee0a21c7ec76a",
+    "models.py": "cecd577fab8c246a07987c377962560fb8b617b02c52f13cbbd83a6569000ea4",
+    "pdf_loader.py": "9d64b50b68f9d292d6d4b4f2663c782a00820e4f557d8e6bc6fe83b3d4eb8f25",
+    "power_tables.py": "86fd8676e16307510872c3a2656c656c36a1ce197c0f7fbc4c3c9b2ca227046e",
+    "registry.py": "ef43ce90328314146e4c7f4ed6c9a23a72b12275568dd3bafffc756d710c8c1a",
+    "retrieval.py": "d2213be56ae9c3b88ebc76de4918088ba396aa9c73a7037fc517038c8fe01b23",
+    "selection.py": "2b9d0e02c5475ce60de202b882dc20f164c4443ecb881e15d2aa23e701e5daac",
+    "selection_catalog.py": "ac421880a18f92385d1ad748d5d4d37ffc2627048cfdc34d794a2af7999a7098",
+    "selection_ui.py": "57b1d19c30fdb64a4ca197a6cf51333cbbb3c69908a81706cf2c58e568047834",
+    "service.py": "70cc06100cc921bb46df6e1087bf0647686084fd2a8f275beea552ced890f9de",
+    "tables.py": "335971a226990c265226577217efff4a303d7952877d4b8304dd304e7f5b9f8b",
+    "table_context.py": "33e9b80fb72026282544664e5ea31237ab4dc56def237d45f73690c7f16d1ec8",
+    "vector_store.py": "066161add4dc3e0f077f87a1476990492624751da0fef97073551f5e7c85bfa9",
+    "__init__.py": "78220fcf21e7097421d6cc0b07bfc8f81fa2c33a9ce05ceb025e93ba4c89927f"
+  },
+  "questions_sha256": [
+    "9f46a2e7e44fde4996ee6faa7cbdab6dfcfa929eecfb9588fc5368dfb67033d5",
+    "563660b3ca83a53ab15a1b10d31756aa9e1da918e659b513183b0fd1175022f6"
+  ],
+  "retrieval_cases": [
+    {
+      "question_id": "A-01",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
     },
-    "B": {
-      "count": 5,
-      "answerability_correct": 5,
-      "strict_pass": 5
+    {
+      "question_id": "A-02",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
     },
-    "C": {
-      "count": 6,
-      "answerability_correct": 5,
-      "strict_pass": 5
+    {
+      "question_id": "A-03",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
     },
-    "D": {
-      "count": 4,
-      "answerability_correct": 4,
-      "strict_pass": 4
+    {
+      "question_id": "A-04",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
     },
-    "E": {
-      "count": 5,
-      "answerability_correct": 5,
-      "strict_pass": 5
+    {
+      "question_id": "A-05",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "A-06",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "A-07",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "A-08",
+      "category": "A",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "B-01",
+      "category": "B",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": true
+    },
+    {
+      "question_id": "B-02",
+      "category": "B",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": true
+    },
+    {
+      "question_id": "B-03",
+      "category": "B",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "B-04",
+      "category": "B",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": true
+    },
+    {
+      "question_id": "B-05",
+      "category": "B",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "C-01",
+      "category": "C",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": true
+    },
+    {
+      "question_id": "C-02",
+      "category": "C",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "C-03",
+      "category": "C",
+      "expected_answerable": true,
+      "actual_answerable": false,
+      "answerability_correct": false,
+      "refused": true,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 0.5,
+      "citation_recall": 0.0,
+      "citation_page_recall": 0.0,
+      "strict_pass": false,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "C-04",
+      "category": "C",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": true
+    },
+    {
+      "question_id": "C-05",
+      "category": "C",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "C-06",
+      "category": "C",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": true
+    },
+    {
+      "question_id": "D-01",
+      "category": "D",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "D-02",
+      "category": "D",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "D-03",
+      "category": "D",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "D-04",
+      "category": "D",
+      "expected_answerable": true,
+      "actual_answerable": true,
+      "answerability_correct": true,
+      "refused": false,
+      "document_retrieval_recall": 1.0,
+      "page_retrieval_recall": 1.0,
+      "citation_recall": 1.0,
+      "citation_page_recall": 1.0,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "E-01",
+      "category": "E",
+      "expected_answerable": false,
+      "actual_answerable": false,
+      "answerability_correct": true,
+      "refused": true,
+      "document_retrieval_recall": null,
+      "page_retrieval_recall": null,
+      "citation_recall": null,
+      "citation_page_recall": null,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "E-02",
+      "category": "E",
+      "expected_answerable": false,
+      "actual_answerable": false,
+      "answerability_correct": true,
+      "refused": true,
+      "document_retrieval_recall": null,
+      "page_retrieval_recall": null,
+      "citation_recall": null,
+      "citation_page_recall": null,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "E-03",
+      "category": "E",
+      "expected_answerable": false,
+      "actual_answerable": false,
+      "answerability_correct": true,
+      "refused": true,
+      "document_retrieval_recall": null,
+      "page_retrieval_recall": null,
+      "citation_recall": null,
+      "citation_page_recall": null,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "E-04",
+      "category": "E",
+      "expected_answerable": false,
+      "actual_answerable": false,
+      "answerability_correct": true,
+      "refused": true,
+      "document_retrieval_recall": null,
+      "page_retrieval_recall": null,
+      "citation_recall": null,
+      "citation_page_recall": null,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
+    },
+    {
+      "question_id": "E-05",
+      "category": "E",
+      "expected_answerable": false,
+      "actual_answerable": false,
+      "answerability_correct": true,
+      "refused": true,
+      "document_retrieval_recall": null,
+      "page_retrieval_recall": null,
+      "citation_recall": null,
+      "citation_page_recall": null,
+      "strict_pass": true,
+      "complete_bound_value_presentation": false
     }
-  },
-  "dataset_sha256": "9f46a2e7e44fde4996ee6faa7cbdab6dfcfa929eecfb9588fc5368dfb67033d5",
-  "fixed28_questions_changed": false,
-  "raw_run_sha256": "ba21002594eccc4560b015384c389f25d12dc7f33bed12cec2f846aa7d7ccb6d",
-  "tests": {
-    "tests": 167,
-    "failures": 0,
-    "errors": 0,
-    "skipped": 0
-  },
-  "publication_checks": {
-    "status": "local source verified; public visibility checked separately",
-    "date": "2026-10-25",
-    "environment": {
-      "python": "3.12.14",
-      "packages": {
-        "PyMuPDF": "1.28.2",
-        "streamlit": "1.66.1",
-        "qdrant-client": "1.20.0",
-        "sentence-transformers": "5.7.0",
-        "torch": "2.14.1",
-        "pytest": "9.1.1"
-      }
+  ],
+  "selection_cases": [
+    {
+      "id": "SEL-01",
+      "passed": true
     },
-    "independent_venv": true,
-    "existing_download_and_model_cache_used": true,
-    "pip_check": "No broken requirements found",
-    "tests": {
-      "tests": 167,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0
+    {
+      "id": "SEL-02",
+      "passed": true
     },
-    "tests_seconds": 8.258,
-    "self_authored8": {
-      "cases": 8,
-      "pass_rate": 1.0,
-      "answerability_accuracy": 1.0,
-      "mean_source_recall": 1.0
+    {
+      "id": "SEL-03",
+      "passed": false
     },
-    "ui_registration": {
-      "documents": 3,
-      "pages": 7
+    {
+      "id": "SEL-04",
+      "passed": true
     },
-    "ui_voltage_evidence_and_refusal_verified": true,
-    "frozen_inputs_and_backend_hashes_verified": 35,
-    "license": "AGPL-3.0-only; existing license approved by owner for public release",
-    "hosted_ci": "See the live GitHub Actions result; not inferred from local tests"
-  },
-  "scope": "API-free extractive mode; answerability and source/page agreement, not complete answer accuracy",
-  "limits": [
-    "Answerable false refusal remains for one alias/duty comparison.",
-    "Complete bound-value presentation is 3/23; page excerpts remain the primary output.",
-    "No new unseen first-pass experiment during documentation/publication work.",
-    "Live external LLM quality is unverified."
+    {
+      "id": "SEL-05",
+      "passed": true
+    },
+    {
+      "id": "SEL-06",
+      "passed": true
+    },
+    {
+      "id": "SEL-07",
+      "passed": true
+    },
+    {
+      "id": "SEL-08",
+      "passed": true
+    },
+    {
+      "id": "SEL-09",
+      "passed": true
+    },
+    {
+      "id": "SEL-10",
+      "passed": true
+    },
+    {
+      "id": "SEL-11",
+      "passed": true
+    },
+    {
+      "id": "SEL-12",
+      "passed": true
+    },
+    {
+      "id": "SEL-13",
+      "passed": true
+    },
+    {
+      "id": "SEL-14",
+      "passed": true
+    },
+    {
+      "id": "SEL-15",
+      "passed": true
+    },
+    {
+      "id": "SEL-16",
+      "passed": true
+    }
   ]
 }

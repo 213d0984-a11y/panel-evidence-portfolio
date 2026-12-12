@@ -47,8 +47,11 @@ class ExtractiveAnswerProvider:
                     condition='/'.join(fact['conditions']) or ('原本の適用条件を参照' if fact.get('binding') else '対象行共通')
                     label=' '.join(fact['original_label'].split())
                     lines.append(f"- {fact.get('display_model',fact['model'])} / {label} / {condition}: {fact['value']}")
+                if excerpt := context.hit.metadata.get('supplemental_excerpt'):
+                    lines.append(f"- **[{context.context_id}] その他の要求項目の原文** {excerpt}")
                 continue
-            excerpt = context.hit.text if page_evidence else " ".join(context.hit.text[:280].split())
+            source = context.hit.metadata.get('model_excerpt', context.hit.text)
+            excerpt = source if page_evidence else " ".join(source[:280].split())
             lines.append(f"- **[{context.context_id}]** {excerpt}")
         return GeneratedAnswer(
             supported=True,
@@ -78,7 +81,7 @@ class OpenAIAnswerProvider:
                 "id": context.context_id,
                 "file_name": context.hit.file_name,
                 "page_number": context.hit.page_number,
-                "text": context.hit.text,
+                "text": context.hit.metadata.get('model_excerpt', context.hit.text),
             }
             for context in contexts
         ]

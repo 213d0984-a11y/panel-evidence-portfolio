@@ -1,5 +1,5 @@
 from copy import deepcopy
-from panel_rag.matrix_binding import join_tables,catalogue_identities,quantity,explicit_model_facts
+from panel_rag.matrix_binding import join_tables,catalogue_identities,quantity,explicit_model_facts,catalogue_row_facts
 from dataclasses import replace
 from panel_rag.evidence import check_evidence
 from panel_rag.models import SearchHit
@@ -11,6 +11,32 @@ def catalogue():
           ['AG7-40','24 V','3 A'],['AG7-50','48 V','2 A']]
     boxes=[[(i*20,r*10,(i+1)*20,(r+1)*10) for i in range(3)] for r in range(3)]
     return dict(rows=rows,boxes=boxes,words=[])
+
+
+def test_catalogue_value_requires_complete_physical_row():
+    table = catalogue()
+    facts = catalogue_row_facts(table, 3)
+    assert [(f['model'],f['value']) for f in facts if f['property']=='output_current'] == [
+        ('AG7-40','3 A'), ('AG7-50','2 A')]
+    table['boxes'][1][0] = (0,10,20,30)
+    assert all(f['model']!='AG7-40' for f in catalogue_row_facts(table,3))
+
+
+def test_catalogue_group_needs_two_rules_and_one_value():
+    table = catalogue()
+    table['rows'][0].append('Output Capacity')
+    for row in table['rows'][1:]: row.append(None)
+    for i,boxes in enumerate(table['boxes']):
+        boxes.append((60,0,80,10) if i==0 else None)
+    table.update(bbox=(0,0,80,30),horizontal_rules=[((60,10),(80,10))],
+                 words=[(62,17,74,20,'72W')])
+    def powers():
+        return [(f['model'],f['value']) for f in catalogue_row_facts(table,1) if f['property']=='power']
+    assert powers() == []
+    table['horizontal_rules'].append(((60,30),(80,30)))
+    assert powers() == [('AG7-40','72W'),('AG7-50','72W')]
+    table['words'].append((62,23,74,27,'96W'))
+    assert powers() == []
 
 
 def matrix():
@@ -140,6 +166,8 @@ def test_join_requires_the_actual_identity_page_in_retrieval_and_citation():
     assert check_evidence(q,[spec,proof],{('d',1),('d',2)}).supported
     wrong=replace(proof,text='AG7-41 Output voltage 24 V Output current 3 A')
     assert not check_evidence(q,[spec,wrong]).supported
+    variant=replace(proof,text='AG7-40-B Output voltage 24 V Output current 3 A')
+    assert not check_evidence(q,[spec,variant]).supported
     wrong_doc=replace(proof,document_id='other')
     assert not check_evidence(q,[spec,wrong_doc]).supported
 

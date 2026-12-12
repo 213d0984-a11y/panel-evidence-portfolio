@@ -7,7 +7,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
-from .lexical import identifiers, subjects, identifier_present, linked_identifier_present, identifier_key, normalize
+from .lexical import identifiers, subjects, linked_identifier_present, identifier_key, model_in_evidence, normalize
 
 
 def clean(text):
@@ -31,8 +31,12 @@ SPECS = {
     'output_voltage_adjustment': (['出力電圧調整範囲','outputvoltageadjustmentrange'],
                 ['出力電圧調整範囲','outputvoltageadjustmentrange','voltageadj.range'], r'\d+(?:\.\d+)?v'),
     'output_current': (['出力電流','outputcurrent'], ['出力電流','定格出力','outputcurrent','ratedoutput'], r'\d+(?:\.\d+)?(?:ma|a)'),
-    'current': (['消費電流','定格電流','入力電流','inputcurrent','currentconsumption'],
-                ['電流','current'], r'\d+(?:\.\d+)?(?:ma|a)'),
+    'current': (['入力電流','inputcurrent'], ['入力電流','inputcurrent'], r'\d+(?:\.\d+)?(?:ma|a)'),
+    'consumption_current': (['消費電流','currentconsumption'], ['消費電流','currentconsumption'], r'\d+(?:\.\d+)?(?:ma|a)'),
+    'rated_current': (['定格電流','ratedcurrent'], ['定格電流','ratedcurrent'], r'\d+(?:\.\d+)?(?:ma|a)'),
+    'mass': (['質量','重量','mass','weight'], ['質量','重量','mass','weight'], r'\d+(?:\.\d+)?(?:kg|mg|g)(?![a-z])'),
+    'voltage_tolerance': (['電圧許容変動','voltagetolerance'], ['電圧許容変動','voltagetolerance'], r'\d+(?:\.\d+)?(?:v|%)'),
+    'frequency_tolerance': (['周波数許容変動','frequencytolerance'], ['周波数許容変動','frequencytolerance'], r'\d+(?:\.\d+)?(?:hz|%)'),
     'boost': (['ブースト電流','boostcurrent'], ['ブースト','boostcurrent'], r'\d+(?:\.\d+)?a'),
     'power': (['出力容量','定格容量','出力電力','定格電力','outputcapacity','powerrating','ratedpower','outputpower'], ['容量','capacity','powerrating','ratedpower','outputpower'], r'\d+(?:\.\d+)?(?:kw|w|kva)'),
     'temperature': (['温度','temperature'], ['温度','temperature'], r'[-+]?\d+(?:\.\d+)?(?:°c|ºc|℃)'),
@@ -42,7 +46,9 @@ SPECS = {
     'output_type': (['出力方式','outputtype'], ['出力','output'], r'(?:npn|pnp|opencollector|オープンコレクタ|spdt|dpdt)'),
     'wire': (['適合電線','電線サイズ','wiresize','applicablewire'], ['電線','wiresize','applicablewire'], r'(?:awg\d+|\d+(?:\.\d+)?mm2|\d+-\d+)'),
     'screw': (['端子ねじ','端子ネジ','terminalscrew'], ['ねじ','ネジ','terminalscrew'], r'm\d+(?:\.\d+)?'),
-    'torque': (['締付トルク','tighteningtorque'], ['トルク','torque'], r'(?:\d+(?:\.\d+)?n[·･.]?m|n[·･.]?m.*\d)'),
+    'torque': (['締付トルク','締め付けトルク','tighteningtorque'],
+               ['締付トルク','締め付けトルク','tighteningtorque','mountingscrewtorque','terminaltorque','取付ねじトルク'],
+               r'(?:\d+(?:\.\d+)?n[·･.]?m|n[·･.]?m[):\]]*[-+]?\d)'),
     'rating': (['接点定格','接点仕様','ul/csa定格','contactrating'], ['定格','rating','voltage/','voltagecurrent'], r'\d+(?:\.\d+)?(?:a|v)'),
     'distance': (['検出距離','sensingdistance'], ['検出距離','sensingdistance'], r'\d+(?:\.\d+)?(?:mm|m)'),
     'communication_range': (['通信距離','communicationrange'], ['通信距離','communicationrange'], r'\d+(?:\.\d+)?(?:mm|m)'),
@@ -81,19 +87,122 @@ class EvidenceCheck:
     details: list[dict] = field(default_factory=list)
 
 
-def check_evidence(question, hits, cited_pages=None):
+_CODE_HEADING = re.compile(
+    r'^(?:(?:model|type|型式|形名)\s*[:：]?\s*)?'
+    r'((?:[a-z]+[ \t]+\d+|[a-z][a-z0-9]*(?:[-./][a-z0-9]+)*)(?:[ \t]+[a-z])?)\s*[:：]?$', re.I | re.ASCII)
+_FIELD_LABELS = sorted({clean(a) for aliases, _, _ in SPECS.values() for a in aliases}
+                       | {'operatingtemperature', 'ambienttemperature', 'storageambienttemperature',
+                          'mountingtorque'}, key=lambda s: (-len(s), s))
+_FIELD_HEADING = re.compile('|'.join(map(re.escape, _FIELD_LABELS)))
+_TYPED_PROSE = {'voltage','input_voltage','output_voltage','current','output_current','boost',
+                'rated_current','consumption_current','mass','temperature','storage_temperature',
+                'voltage_tolerance','frequency_tolerance','protection','power','torque','speed',
+                'distance','communication_range','hysteresis','response','sound','insulation','overload'}
+_EMPTY_FIELD = re.compile(r'^[:：]?(?:\[[^\]]{1,12}\]|\([^)]{1,12}\))?[:：]?(?:[-—–](?!\d)|n/a|notapplicable|未記載|記載なし)')
+
+
+def model_sections(text, model, series):
+    """Keep only a requested model's sections when the page uses model headings."""
+    sections = []
+    current = None
+    lines = [line for line in text.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        heading = unicodedata.normalize('NFKC', line.strip())
+        heading = re.sub(r'[‐‑‒–—−]', '-', heading)
+        match = _CODE_HEADING.fullmatch(heading)
+        # Catalogues often repeat bare model codes in footers and sidebars.
+        # Treat a code as a section heading when it introduces a specification.
+        if match and re.search(r'\d', match[1]) and not _FIELD_HEADING.match(clean(line)) and not re.fullmatch(
+                r'(?:ac|dc|ip|m)\d+(?:[av])?', match[1], re.I):
+            following = clean(lines[index+1]) if index+1 < len(lines) else ''
+            if current is not None or _FIELD_HEADING.match(following.lstrip('•*:')):
+                current = match[1]
+        sections.append((current, line))
+    owners = {owner for owner,_ in sections if owner}
+    if not owners:
+        return text
+    matched = {owner for owner in owners if model_in_evidence(model,owner,series=series)}
+    # An inline model row may precede the first separately headed section.
+    if not matched: matched.add(None)
+    return '\n'.join(line for owner, line in sections if owner in matched)
+
+
+def field_records(text):
+    """Keep physical lines; join a wrapped value only to its preceding label."""
+    records = []
+    offset = 0
+    for part in re.split(r'([\r\n;；。]+|(?<=\w)\.\s+(?=[A-Z]))', text):
+        value = clean(part)
+        if value:
+            records.append((offset, value))
+        offset += len(value)
+    return records
+
+
+def field_windows(records, label, prop):
+    for i, (offset, record) in enumerate(records):
+        if label not in record: continue
+        for occurrence in re.finditer(re.escape(label), record):
+            start, end = occurrence.span()
+            if prop == 'temperature' and re.search(
+                    r'(?:storage(?:ambient)?|junction|winding|soldering|case|'
+                    r'(?:保管|保存|貯蔵)(?:時の|時|周囲)?|接合部|巻線|ケース)[:(]*$', record[:start]):
+                continue
+            headings = list(_FIELD_HEADING.finditer(record))
+            # Adjacent fields can share a physical line. Never let the next
+            # heading supply a value or negate the requested specification.
+            if any(h.start() <= start and end < h.end() for h in headings):
+                # e.g. "output voltage adjustment range" is a different field
+                # from the output voltage itself.
+                continue
+            previous = any(h.end() <= start for h in headings)
+            stop = next((h.start() for h in headings if h.start() >= end), len(record))
+            following = record[start:stop]
+            if _EMPTY_FIELD.match(following[len(label):]):
+                continue
+            if prop in {'voltage', 'input_voltage', 'output_voltage', 'current', 'output_current'} and re.match(
+                    r'(?:limit|ripple|drop|adjustment|許容変動|制限|降下|調整)', record[end:]):
+                continue
+            if stop == len(record) and i + 1 < len(records):
+                continuation = records[i + 1][1]
+                if (re.match(r'(?:[±+\-]?\d|(?:ac|dc|ip)\d|modelswith|standardmodels)', continuation)
+                        and not _FIELD_HEADING.search(continuation)):
+                    following += continuation
+            before = '' if previous else record[:start]
+            yield offset + start, before, following
+            # A centred temperature heading can be extracted between two
+            # value rows. Only an explicitly labelled operating row qualifies.
+            if prop == 'temperature' and 'storage' not in record and not re.search('保管|保存', record):
+                for neighbour in records[max(0,i-1):i] + records[i+1:i+2]:
+                    if re.match(r'(?:operating|operation|動作時|使用時)[:：]', neighbour[1]):
+                        yield offset + start, before, record[start:stop] + neighbour[1]
+
+
+def check_evidence(question, hits, cited_pages=None, *, inherited_models=()):
     # Explicit, punctuated requests can refer to different subjects and fields.
     # Evaluate every clause; satisfying only the last clause is insufficient.
     clauses=re.split(r'と[、,]',question)
     if len(clauses)>1:
-        checks=[check_evidence(clause,hits,cited_pages) for clause in clauses if clause.strip()]
+        if not all(clause.strip() for clause in clauses):
+            return EvidenceCheck(False, '質問された仕様項目を安全に解釈できません。')
+        checks = []
+        active_models = inherited_models
+        for clause in clauses:
+            check = check_evidence(clause, hits, cited_pages, inherited_models=active_models)
+            checks.append(check)
+            active_models = tuple(dict.fromkeys(d['model'] for d in check.details if d['model']))
         return EvidenceCheck(all(c.supported for c in checks),
             '各要求の根拠を確認。' if all(c.supported for c in checks) else '複数の要求の一部に根拠が不足しています。',
             list(dict.fromkeys(p for c in checks for p in c.requirements)),
             [d for c in checks for d in c.details])
     q = clean(question)
     required = [key for key,(aliases,_,_) in SPECS.items() if any(clean(a) in q for a in aliases)]
-    if 'storage_temperature' in required and 'temperature' in required: required.remove('temperature')
+    if 'storage_temperature' in required:
+        other = re.sub(r'保存温度|保管温度|storagetemperature', '', q)
+        if '温度' not in other and 'temperature' not in other: required.remove('temperature')
+    if 'frequency_tolerance' in required and not re.search(
+            r'周波数|frequency', re.sub(r'周波数許容変動|frequencytolerance', '', q)):
+        required.remove('frequency')
     if 'output_voltage_adjustment' in required and 'output_voltage' in required: required.remove('output_voltage')
     needs_conditions=bool(re.search(r'適用条件|適用上の条件|applicabilityconditions',q))
     # "model ZX-10" names the subject; it does not ask us to report a model.
@@ -116,9 +225,11 @@ def check_evidence(question, hits, cited_pages=None):
     namespace_models={a[2] for a,b in zip(model_spans,model_spans[1:])
                       if normalized_question[a[1]:b[0]].strip()=='の'}
     models=[m for m in models if m not in namespace_models]
+    if not models:
+        models = list(inherited_models)
     # Do not answer only the recognized half of "voltage and <unknown field>".
     # A segment containing just a product/variant is a comparison operand.
-    request_parts=re.split(r'(?<=[一-龠A-Za-z0-9])(?:と|および|及び)(?=[一-龠A-Za-z0-9])|\band\b',normalized_question)
+    request_parts=re.split(r'、|,(?!\d)|(?<=[一-龠A-Za-z0-9])(?:と|および|及び)(?=[一-龠A-Za-z0-9])|\band\b',normalized_question)
     for part in request_parts:
         if any(clean(alias) in clean(part) for aliases,_,_ in SPECS.values() for alias in aliases): continue
         tail=part
@@ -134,6 +245,8 @@ def check_evidence(question, hits, cited_pages=None):
         tail=re.sub(r'^(の|について|は|を|、|\s)+','',tail).strip()
         if required and re.fullmatch(r'(?:適用(?:上の)?条件(?:は.*|を.*)?[？?。]*|applicabilityconditions[?]*)',clean(tail)): continue
         if tail.startswith('単位付き') or tail in ['数値','単位','根拠','出典']: continue
+        if re.fullmatch(r'(?:単位|根拠|出典)を(?:添えて|含めて|付けて)(?:教えて|示して)?(?:ください)?[。?]*', tail): continue
+        if has_model and re.fullmatch(r'(?:[\w・]+の)?(?:一般|標準|公称)?定格として',tail): continue
         if re.fullmatch(r'(?:合格基準|判定基準|許容値|基準値)(?:は.*)?',tail): continue
         if has_model:
             # Wildcard family suffixes and capacity variants describe the
@@ -143,7 +256,7 @@ def check_evidence(question, hits, cited_pages=None):
         if has_model and re.fullmatch(r'(?:\d+極形|シリーズ|標準形|形)?',tail):
             prefix=re.sub(r'\b(?:what|is|are|the|of|for|please)\b',' ',prefix_before_model or '').strip()
             if len(prefix.split())<=1: continue
-        if re.fullmatch(r'(?:nd|hd|sld|[・/\s]|定格)+',tail): continue
+        if re.fullmatch(r'(?:nd|hd|sld|[・/\s]|定格)+(?:について)?',tail): continue
         if len(request_parts)>1:
             return EvidenceCheck(False,'要求された仕様項目の一部を安全に解釈できません。',required)
     pages = defaultdict(list)
@@ -161,6 +274,8 @@ def check_evidence(question, hits, cited_pages=None):
     details=[]
     sufficient = True
     for model in targets:
+        series = bool(model and re.search(
+            re.escape(normalize(model)) + r'\s*(?:シリーズ|series\b)', normalized_question))
         target_pages=[(key,group) for key,group in pages.items()
                       if (cited_pages is None or key in cited_pages
                           or (len(filename_owners[group[0].file_name])==1
@@ -176,7 +291,9 @@ def check_evidence(question, hits, cited_pages=None):
                                     page=key[1],found=[],missing_qualifiers=[]))
                 continue
             text='\n'.join(h.text for h in group)
+            raw_text = text
             if model:
+                text = model_sections(text, model, series)
                 # Explicit model-specific prose rows cannot donate their
                 # properties to another product on the same page.
                 retained=[]
@@ -188,11 +305,12 @@ def check_evidence(question, hits, cited_pages=None):
                     compact_line=clean(line).lstrip('•*- ')
                     leading=re.match(r'^\W*([A-Z]+(?:-?[A-Z]*\d+)[A-Za-z0-9-]*)\s+', line)
                     explicit=leading is not None and any(label in compact_line for label in labels)
-                    if explicit and not identifier_present(model,line):
+                    if explicit and not model_in_evidence(model,line,series=series):
                         continue
                     retained.append(line)
                 text='\n'.join(retained)
             compact=clean(text)
+            records = field_records(text)
             # Latin named qualifiers AFTER the product are mandatory, not OR'ed
             # with generic words (e.g. any protocol, certification, radio name).
             spans=[s for s in model_spans if s[2] in models]
@@ -236,7 +354,7 @@ def check_evidence(question, hits, cited_pages=None):
                     # The model row is part of the proof, not optional context.
                     facts=[f for f in facts if not f.get('binding') or
                            ((key[0],f['binding']['page']) in pages and
-                            any(identifier_present(f['model'],source.text)
+                            any(model_in_evidence(f['model'],source.text)
                                 for source in pages[(key[0],f['binding']['page'])]) and
                             (cited_pages is None or (key[0],f['binding']['page']) in cited_pages))]
                     if facts:
@@ -313,7 +431,7 @@ def check_evidence(question, hits, cited_pages=None):
                             found.append(prop)
                             matched_facts.extend(facts)
                         continue
-                    if model and not identifier_present(model,text):
+                    if model and not model_in_evidence(model,text,series=series):
                         # A proven link to one field cannot donate all the
                         # unrelated properties appearing elsewhere on a page.
                         continue
@@ -324,15 +442,33 @@ def check_evidence(question, hits, cited_pages=None):
                     if prop == 'rating' and ('接点' in q or 'contactrating' in q):
                         labels = ['接点定格','接点仕様','contactrating']
                     for label in labels:
-                        for occurrence in re.finditer(re.escape(clean(label)), compact):
+                        key_label = clean(label)
+                        if prop in _TYPED_PROSE:
+                            windows = field_windows(records, key_label, prop)
+                        else:
+                            windows = ((m.start(), compact[max(0,m.start()-80):m.start()],
+                                        compact[m.start():m.start()+200])
+                                       for m in re.finditer(re.escape(key_label), compact))
+                        for start, before, window in windows:
+                            if _EMPTY_FIELD.match(window[len(key_label):]):
+                                continue
+                            # Two enclosure ratings on one flattened row may
+                            # belong to different bodies, terminals or models.
+                            # Even an identical IP code can qualify different
+                            # enclosure types. A bound table cell is needed.
+                            if prop == 'protection':
+                                ratings = list(re.finditer(pattern,before+window,re.I))
+                                if len(ratings)>1:
+                                    sequence = (before+window)[ratings[0].start():ratings[-1].end()]
+                                    if sequence != ratings[0][0]*len(ratings): continue
                             if prop == 'rating' and not any(t in q for t in ['認証','ul/','csa','certif']):
-                                prefix=compact[:occurrence.start()]
+                                prefix=compact[:start]
                                 # General performance and certification ratings
                                 # are distinct definitions, even on one page.
                                 certified=max(prefix.rfind('certifiedratings'),prefix.rfind('ul-certified'),prefix.rfind('csa-certified'))
                                 general=max(prefix.rfind('generalratings'),prefix.rfind('一般定格'))
                                 if certified>general: continue
-                            vicinity=compact[max(0,occurrence.start()-80):occurrence.start()+200]
+                            vicinity=before[-80:]+window[:200]
                             if requested_poles and set(re.findall(r'(\d+)(?:極|poles?)',vicinity))!=requested_poles: continue
                             if any(any(clean(a) in q for a in aliases)
                                    and not any(clean(label) in vicinity for label in labels)
@@ -347,7 +483,6 @@ def check_evidence(question, hits, cited_pages=None):
                             # A named component/protocol elsewhere on the page
                             # does not make this property's value applicable.
                             if any(clean(term) not in vicinity for term in named): continue
-                            window=compact[occurrence.start():occurrence.start()+200]
                             # Repeated headings are common. Inspect every heading,
                             # not only the first (which may describe materials).
                             if re.search(r'(notspecified|notavailable|seemanual|referto|未記載|記載なし|別紙参照)',window[:80]): continue
@@ -364,15 +499,19 @@ def check_evidence(question, hits, cited_pages=None):
                                           'response':r'ms','frequency':r'k?hz','humidity':r'%'}
                             prefix=prefix_units.get(prop)
                             unit_first=prefix and re.search(r'(?:\[?(?:'+prefix+r')\]?)[<>≤±]*[-+]?\d',window,re.I)
-                            value_first=re.search(pattern,compact[max(0,occurrence.start()-80):occurrence.start()],re.I)
-                            value_in_label=re.search(pattern,compact[occurrence.start():occurrence.end()],re.I)
+                            before_pattern = '(?:'+pattern+r')(?:relative)?[(:]*$' if prop in _TYPED_PROSE else pattern
+                            value_first=re.search(before_pattern,before[-80:],re.I)
+                            value_in_label=re.search(pattern,key_label,re.I)
                             if re.search(pattern,window,re.I) or unit_first or value_first or value_in_label:
                                 found.append(prop)
                                 break
                         if prop in found: break
             covered.update(found)
-            details.append(dict(model=model,document=group[0].file_name,document_id=key[0],
-                                page=key[1],found=found,missing_qualifiers=missing,matched_facts=matched_facts))
+            detail = dict(model=model,document=group[0].file_name,document_id=key[0],
+                          page=key[1],found=found,missing_qualifiers=missing,matched_facts=matched_facts)
+            if found and text != raw_text:
+                detail['model_excerpt'] = text
+            details.append(detail)
         if not set(required)<=covered:
             sufficient = False
     if not sufficient:

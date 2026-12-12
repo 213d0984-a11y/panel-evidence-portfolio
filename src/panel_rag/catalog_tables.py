@@ -101,7 +101,7 @@ class CatalogEvidence:
         for page in pages:
             page=self.enrich(question,page)
             direct=[]
-            if any(identifier_present(m,page.text) for m in models) and any(t in clean(page.text) for t in ['model','型式','形名']):
+            if any(identifier_present(m,page.text) for m in models) and any(t in clean(page.text) for t in ['model','partnumber','型式','形名']):
                 key=(page.document_id,page.page_number)
                 if key not in self.explicit_cache:
                     path=self.path_resolver(page.document_id)

@@ -22,6 +22,7 @@ from .vector_store import QdrantVectorStore
 from .lexical import identifiers, identifier_present, linked_identifier_present
 from .catalog_tables import CatalogEvidence
 from .evidence import check_evidence
+from .categories import CATEGORIES, filename_category
 
 REFUSAL_MESSAGE = "登録資料からは確認できない"
 _MODEL_NUMBER_PATTERN = re.compile(
@@ -81,14 +82,20 @@ class RAGService:
         self.registry = registry
         self.answer_provider = answer_provider
         self.uploads_dir = uploads_dir
+        self.selection_dir = uploads_dir.parent / "selection"
         self.min_relevance_score = min_relevance_score
         self.top_k = top_k
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         self.catalog_evidence=CatalogEvidence(self.document_path)
 
-    def ingest_pdf(self, file_name: str, pdf_bytes: bytes) -> IngestResult:
+    def ingest_pdf(self, file_name: str, pdf_bytes: bytes, *, category: str | None = None,
+                   manufacturer: str = "") -> IngestResult:
         safe_name = Path(file_name).name
+        if category is None:
+            category = filename_category(safe_name)
+        if category not in CATEGORIES:
+            raise ValueError("カテゴリを選択してください。")
         if not safe_name.lower().endswith(".pdf"):
             raise ValueError("PDFファイルだけ登録できます。")
 
@@ -116,6 +123,8 @@ class RAGService:
             page_count=max(page.page_number for page in pages),
             chunk_count=len(chunks),
             ingested_at_utc=datetime.now(timezone.utc).isoformat(),
+            category=category,
+            manufacturer=manufacturer.strip(),
         )
         existed=upload_path.exists()
         try:
@@ -129,22 +138,32 @@ class RAGService:
             self.vector_store.delete_document(document_id)
             if not existed and upload_path.exists(): upload_path.unlink()
             raise
+        from .selection_catalog import BUTTON, POWER, registered_catalog
+        if category in (POWER, BUTTON):
+            try:
+                registered_catalog(upload_path, digest, category, self.selection_dir)
+            except (OSError, RuntimeError, ValueError):
+                # Selection is optional. Its UI retries and reports unreadable sources.
+                pass
         return IngestResult(record=record)
 
-    def ask(self, question: str) -> RAGAnswer:
+    def ask(self, question: str, *, document_ids: frozenset[str] | None = None) -> RAGAnswer:
         self.last_evidence_check = None
         self.last_citation_check = None
         question = question.strip()
         if not question:
             raise ValueError("質問を入力してください。")
 
+        if document_ids is not None and not document_ids:
+            return self._refuse([], "選択した範囲に資料がありません。")
+        scope = {} if document_ids is None else {"document_ids": document_ids}
         query_vector = self.embedder.embed_query(question)
         if hasattr(self.vector_store, 'search_evidence'):
             retrieved = self.vector_store.search_evidence(query_vector, limit=self.top_k,
                 question=question, min_score=self.min_relevance_score,
-                page_enricher=self.catalog_evidence.enrich_pages)
+                page_enricher=self.catalog_evidence.enrich_pages, **scope)
         else:
-            retrieved = self.vector_store.search(query_vector, limit=self.top_k, question=question)
+            retrieved = self.vector_store.search(query_vector, limit=self.top_k, question=question, **scope)
         proof_pages={(h.document_id,n) for h in retrieved if h.score>=self.min_relevance_score
                      for n in h.metadata.get('required_source_pages',[])}
         eligible = [hit for hit in retrieved if hit.score >= self.min_relevance_score
@@ -192,7 +211,17 @@ class RAGService:
                     facts=extract_table_facts(path,hit.page_number,question)
                 except Exception:
                     pass  # original page text remains available for inspection
-            enriched.append(replace(hit,metadata={**hit.metadata,'table_facts':facts,
+            details = [d for d in evidence_check.details if d['document_id'] == hit.document_id
+                       and d['page'] == hit.page_number and d['found'] and not d['missing_qualifiers']]
+            excerpts = [d.get('model_excerpt') for d in details]
+            scoped = {'model_excerpt':'\n'.join(dict.fromkeys(excerpts))} if excerpts and all(excerpts) else {}
+            # Some requested properties have a bound value, others only prose.
+            # Preserve both kinds of evidence when they occur on the same page.
+            prose = [d.get('model_excerpt', hit.text) for d in details
+                     if set(d['found']) - {f['property'] for f in d.get('matched_facts', [])}]
+            if prose and approved_facts.get((hit.document_id, hit.page_number)):
+                scoped['supplemental_excerpt'] = '\n'.join(dict.fromkeys(prose))
+            enriched.append(replace(hit,metadata={**hit.metadata,**scoped,'table_facts':facts,
                 'structured_facts':[f for f in hit.metadata.get('structured_facts',[])
                                     if f in approved_facts.get((hit.document_id,hit.page_number),[])]}))
         generation_hits=enriched

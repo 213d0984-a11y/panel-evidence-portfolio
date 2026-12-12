@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from .categories import UNCATEGORIZED
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,8 @@ class DocumentRecord:
     page_count: int
     chunk_count: int
     ingested_at_utc: str
+    category: str = UNCATEGORIZED
+    manufacturer: str = ""
 
 
 @dataclass(frozen=True)

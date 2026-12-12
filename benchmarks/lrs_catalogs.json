@@ -1,0 +1,112 @@
+{
+  "note": "Separate transfer check authored after the implementation was frozen. Expected values transcribed from the model columns on physical PDF page 2 (2025-04-07 editions). Strict page pass does not grade numeric answers.",
+  "sources": [
+    {
+      "file_name": "meanwell_lrs35.pdf",
+      "manufacturer": "MEAN WELL",
+      "source_url": "https://www.meanwell.com/Upload/PDF/LRS-35/LRS-35-SPEC.PDF",
+      "pages": 4,
+      "sha256": "43ceb7255f0613bf50b1b749aa30c993e143ec72338d611f960c9e74269af3b7"
+    },
+    {
+      "file_name": "meanwell_lrs50.pdf",
+      "manufacturer": "MEAN WELL",
+      "source_url": "https://www.meanwell.com/Upload/PDF/LRS-50/LRS-50-SPEC.PDF",
+      "pages": 4,
+      "sha256": "4ff46f63eab7b5275359f1d65f409aebebb6ccac0ab5c161e557557d474c8e6c"
+    }
+  ],
+  "questions": [
+    {
+      "question_id": "L-01",
+      "category": "model-number",
+      "question": "LRS-35-24の定格出力電流は？",
+      "expected_answerable": true,
+      "expected_document": [
+        "meanwell_lrs35.pdf"
+      ],
+      "expected_page": {
+        "meanwell_lrs35.pdf": [
+          2
+        ]
+      },
+      "expected_key_facts": [
+        "LRS-35-24: 1.5 A"
+      ]
+    },
+    {
+      "question_id": "L-02",
+      "category": "model-number",
+      "question": "LRS-50-24の定格出力電流は？",
+      "expected_answerable": true,
+      "expected_document": [
+        "meanwell_lrs50.pdf"
+      ],
+      "expected_page": {
+        "meanwell_lrs50.pdf": [
+          2
+        ]
+      },
+      "expected_key_facts": [
+        "LRS-50-24: 2.2 A"
+      ]
+    },
+    {
+      "question_id": "L-03",
+      "category": "multi-document",
+      "question": "LRS-35-24とLRS-50-24の出力電流を比較してください。",
+      "expected_answerable": true,
+      "expected_document": [
+        "meanwell_lrs35.pdf",
+        "meanwell_lrs50.pdf"
+      ],
+      "expected_page": {
+        "meanwell_lrs35.pdf": [
+          2
+        ],
+        "meanwell_lrs50.pdf": [
+          2
+        ]
+      },
+      "expected_key_facts": [
+        "LRS-35-24: 1.5 A",
+        "LRS-50-24: 2.2 A"
+      ]
+    },
+    {
+      "question_id": "L-04",
+      "category": "numeric",
+      "question": "LRS-50-3.3の出力電圧調整範囲は？",
+      "expected_answerable": true,
+      "expected_document": [
+        "meanwell_lrs50.pdf"
+      ],
+      "expected_page": {
+        "meanwell_lrs50.pdf": [
+          2
+        ]
+      },
+      "expected_key_facts": [
+        "2.97 to 3.6 V"
+      ]
+    },
+    {
+      "question_id": "L-05",
+      "category": "unanswerable",
+      "question": "LRS-35-24のBluetooth通信速度は？",
+      "expected_answerable": false,
+      "expected_document": [],
+      "expected_page": {},
+      "expected_key_facts": []
+    },
+    {
+      "question_id": "L-06",
+      "category": "unanswerable",
+      "question": "LRS-50-24-Z9の出力電流は？",
+      "expected_answerable": false,
+      "expected_document": [],
+      "expected_page": {},
+      "expected_key_facts": []
+    }
+  ]
+}
